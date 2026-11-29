@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "example",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "example", "dev"],
+      "port": 3001
+    }
+  ]
+}

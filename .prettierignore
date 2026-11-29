@@ -1,3 +1,8 @@
 dist
 node_modules
 pnpm-lock.yaml
+.next
+next-env.d.ts
+# Generated or rewritten by tools; formatting them would only cause churn.
+example/locales/index.ts
+example/tsconfig.json
