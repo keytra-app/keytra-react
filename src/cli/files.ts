@@ -22,6 +22,7 @@ export async function writeIfChanged(
   cwd: string,
   path: string,
   content: string,
+  quiet = false,
 ): Promise<WriteStatus> {
   const existing = await readOptional(path);
   const status = existing === null ? "created" : existing === content ? "unchanged" : "updated";
@@ -29,6 +30,6 @@ export async function writeIfChanged(
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, content);
   }
-  console.log(`${status.padEnd(9)} ${relative(cwd, path)}`);
+  if (!quiet || status !== "unchanged") console.log(`${status.padEnd(9)} ${relative(cwd, path)}`);
   return status;
 }

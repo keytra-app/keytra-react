@@ -15,7 +15,7 @@ export interface GlobalOptions {
 export type ResolvedConfig = Required<Omit<KeytraConfig, "apiKey" | "locales" | "paths">> & {
   apiKey: string | undefined;
   locales: string[];
-  paths: { source: string; output: string };
+  paths: { source: string; output: string; src: string };
   /** Directory of the config file; relative paths in the config start here. */
   root: string;
 };
@@ -67,6 +67,7 @@ function findProblems(raw: Record<string, unknown>): string[] {
   check(isText(raw.project), '"project" (project slug) is required');
   check(isText(paths.source), '"paths.source" is required');
   check(paths.output === undefined || isText(paths.output), '"paths.output" must be a string');
+  check(paths.src === undefined || isText(paths.src), '"paths.src" must be a string');
   optional("apiKey", (v) => typeof v === "string", "a string");
   optional("sourceLocale", isText, "a non-empty string");
   optional("locales", textList, "an array of locale codes");
@@ -98,7 +99,11 @@ function validate(raw: unknown, root: string): ResolvedConfig {
     sourceLocale: config.sourceLocale ?? "en",
     locales: config.locales ?? [],
     namespaces: config.namespaces ?? ["default"],
-    paths: { source: config.paths.source, output: config.paths.output ?? config.paths.source },
+    paths: {
+      source: config.paths.source,
+      output: config.paths.output ?? config.paths.source,
+      src: config.paths.src ?? "src",
+    },
     format: config.format ?? "nested",
     fallback: config.fallback ?? "source",
     indent: config.indent ?? 2,

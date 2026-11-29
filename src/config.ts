@@ -3,6 +3,8 @@ export interface KeytraPaths {
   source: string;
   /** Target-locale file pattern; defaults to `source`. */
   output?: string;
+  /** Code directory that `keytra check` and `keytra extract` scan. @default "src" */
+  src?: string;
 }
 
 export interface KeytraConfig {
