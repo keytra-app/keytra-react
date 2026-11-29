@@ -1,19 +1,10 @@
 {
   "title": "Keytra × Next.js",
-  "intro": "This page has two halves: one rendered on the server, one in the browser.",
-  "server": {
-    "title": "Server Component",
-    "detected": "Locale from your Accept-Language header: {locale}",
-    "today": "Today is {date}.",
-    "explain": "Rendered with <code>getTranslations()</code> from <code>@/locales</code>. Change your browser language and reload."
-  },
-  "client": {
-    "title": "Client Component",
-    "hint": "Pick a language. It switches instantly and is remembered in localStorage.",
-    "language": "Language",
-    "current": "Current locale: {locale}",
-    "clicks_one": "Clicked {count} time",
-    "clicks_other": "Clicked {count} times",
-    "price": "Price: {price}"
-  }
+  "intro": "All text is translated in the browser, so switching the language updates the whole page instantly.",
+  "language": "Language",
+  "current": "Current locale: {locale}",
+  "clicks_one": "Clicked {count} time",
+  "clicks_other": "Clicked {count} times",
+  "price": "Price: {price}",
+  "note": "Rendered with <code>useT()</code> in a Client Component. The choice is remembered in localStorage."
 }

@@ -15,9 +15,9 @@ export default defineConfig([
   },
   {
     ...shared,
-    entry: { server: "src/server.ts", config: "src/config.ts" },
-    // One declaration build for all entries, so KeytraRegister is a single shared interface.
-    dts: { entry: { index: "src/index.ts", server: "src/server.ts", config: "src/config.ts" } },
+    entry: { config: "src/config.ts" },
+    // One declaration build for all entries, so shared types are emitted once.
+    dts: { entry: { index: "src/index.ts", config: "src/config.ts" } },
   },
   {
     entry: { cli: "src/cli/index.ts" },

@@ -2,26 +2,19 @@
 
 A minimal Next.js App Router app that uses `@keytra/react` with a Keytra instance on **http://localhost:3000**. The app itself runs on **http://localhost:3001**, so both fit side by side.
 
-The page has two halves, so you can see both ways of translating:
-
-| Half                 | Where it runs       | Locale comes from                    | API                                  |
-| -------------------- | ------------------- | ------------------------------------ | ------------------------------------ |
-| **Server Component** | Server, per request | `Accept-Language` header             | `getTranslations()` from `@/locales` |
-| **Client Component** | Browser             | `<LanguageSwitcher />`, localStorage | `useT()` from `@keytra/react`        |
-
 ## Files
 
 ```text
 example/
-├── keytra.config.ts      Which Keytra instance and project, where the JSON files live
+├── keytra.config.ts   Which Keytra instance and project, where the JSON files live
 ├── locales/
-│   ├── en.json           Source strings: you edit these
-│   ├── de.json           Written by `keytra pull`
-│   └── index.ts          Written by `keytra pull`: provider props, server helpers, key types
+│   ├── en.json        Source strings: you edit these
+│   ├── de.json        Written by `keytra pull`
+│   └── index.ts       Written by `keytra pull`: provider props and key types
 └── app/
-    ├── layout.tsx        <KeytraProvider {...keytra}> (a Server Component, no "use client")
-    ├── page.tsx          Server half: getTranslations(locale)
-    └── client-demo.tsx   Client half: useT(), <LanguageSwitcher />, plurals, currency
+    ├── layout.tsx     <KeytraProvider {...keytra}> (a Server Component, no "use client")
+    ├── page.tsx       Server Component without text, renders <Demo />
+    └── demo.tsx       Client Component: useT(), <LanguageSwitcher />, plurals, currency
 ```
 
 That is the whole setup: no `i18n.ts`, no `keytra.d.ts`, no `"use client"` wrapper.
@@ -31,22 +24,18 @@ That is the whole setup: no `i18n.ts`, no `keytra.d.ts`, no `"use client"` wrapp
 ```text
  en.json ──keytra push──▶ Keytra (:3000) ──translate──▶ keytra pull ──▶ de.json + index.ts
                                                                              │
-                     ┌───────────────────────────────────────────────────────┤
-                     ▼                                                       ▼
-          layout.tsx: <KeytraProvider {...keytra}>              page.tsx: getTranslations(locale)
-                     │                                          (server, Accept-Language)
-                     ▼
-          client-demo.tsx: useT("client")
-          (browser, LanguageSwitcher + localStorage)
+                                                                             ▼
+                                               layout.tsx: <KeytraProvider {...keytra}>
+                                                                             │
+                                                                             ▼
+                                               demo.tsx: useT(), <LanguageSwitcher />
 ```
 
-1. **`locales/index.ts`** imports every JSON file and exports:
-   - `keytra = { defaultLocale, locales, catalog }`: plain data, so the layout can pass it to the client provider.
-   - `getTranslations`, `getFormatter`, `resolveLocale`, `getDirection`: synchronous server helpers bound to those messages.
-   - Key types: `t("server.title")` is checked, `t("nope")` or a missing `{locale}` param is a compile error.
-2. **`app/layout.tsx`** renders `<KeytraProvider {...keytra}>`. The provider gets all locales up front, so switching is instant.
-3. **`app/page.tsx`** picks the locale from the request and translates on the server. It never ships to the browser.
-4. **`app/client-demo.tsx`** reads the locale from the provider. Switching it re-renders client components only; the server half keeps the request's locale until you reload with another browser language.
+1. **`locales/index.ts`** imports every JSON file and exports `keytra = { defaultLocale, locales, catalog }`, plus key types: `t("title")` is checked, `t("nope")` or a missing `{count}` is a compile error.
+2. **`app/layout.tsx`** renders `<KeytraProvider {...keytra}>`. `keytra` is plain data, so the layout can stay a Server Component. The provider gets all locales up front, so switching is instant.
+3. **`app/demo.tsx`** is a Client Component. It reads the locale from the provider and re-renders when it changes. The choice is remembered in `localStorage`.
+
+**Why is all text in a Client Component?** The server cannot see the language the user picked (it lives in the browser) and does not re-render when it changes. Text from a Server Component would stay in the old language after a switch. See [Why no server-side translation?](../README.md#why-no-server-side-translation).
 
 ## Run it
 

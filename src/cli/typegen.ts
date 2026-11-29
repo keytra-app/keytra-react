@@ -49,13 +49,11 @@ export function renderTypes(messages: Record<string, string>): string {
   return `${HEADER}\nexport {};\n\n${renderAugmentation(messages)}`;
 }
 
-/** Both entry points get the augmentation, so it applies to client and server components. */
+/** `KeytraRegister` augmentation for `@keytra/react`. */
 export function renderAugmentation(messages: Record<string, string>): string {
   const params = collectParams(messages);
   // Without keys, leave the register empty instead of making every t() call an error.
   const fields = params.size ? "\n    keys: KeytraKeys;\n    params: KeytraParams;\n  " : "";
-  const augment = (module: string) =>
-    `declare module "${module}" {\n  interface KeytraRegister {${fields}}\n}\n`;
   const keys = [...params.keys()];
   return [
     ...(params.size
@@ -64,7 +62,6 @@ export function renderAugmentation(messages: Record<string, string>): string {
           `type KeytraParams = {\n${[...params].map(([key, names]) => `  ${JSON.stringify(key)}: ${paramsType(names)};\n`).join("")}};\n`,
         ]
       : []),
-    augment("@keytra/react"),
-    augment("@keytra/react/server"),
+    `declare module "@keytra/react" {\n  interface KeytraRegister {${fields}}\n}\n`,
   ].join("\n");
 }

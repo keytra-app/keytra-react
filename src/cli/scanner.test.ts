@@ -34,18 +34,16 @@ describe("scanner", () => {
     ]);
   });
 
-  it("resolves namespaces of useT and getTranslations per binding", () => {
+  it("resolves namespaces of useT per binding", () => {
     expect(
       keys(`
         const t = useT("auth");
         t("login");
-        const tHome = await i18n.getTranslations(await getLocale(), "home");
+        const tHome = typed.useT("home");
         tHome("title"); tHome.rich("intro", {});
-        const tAll = await getTranslations(locale);
-        tAll("x.y");
         function Other() { const t = useT(); t("plain"); }
       `),
-    ).toEqual(["auth.login", "home.title", "home.intro", "x.y", "plain"]);
+    ).toEqual(["auth.login", "home.title", "home.intro", "plain"]);
   });
 
   it("reports dynamic keys with their static prefix", () => {

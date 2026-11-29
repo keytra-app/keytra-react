@@ -67,11 +67,10 @@ interface RequestContext {
   base: string;
   apiKey: string;
   timeoutMs: number;
-  init?: object | undefined;
 }
 
 async function request<T>(
-  { base, apiKey, timeoutMs, init }: RequestContext,
+  { base, apiKey, timeoutMs }: RequestContext,
   path: string,
   isValid: (value: unknown) => value is T,
   body?: string,
@@ -81,7 +80,6 @@ async function request<T>(
   let text: string;
   try {
     response = await fetch(endpoint, {
-      ...init,
       method: body === undefined ? "GET" : "POST",
       body: body ?? null,
       headers: {
@@ -117,15 +115,13 @@ async function request<T>(
 export function createClient(
   config: Pick<ResolvedConfig, "url" | "project" | "apiKey">,
   timeoutMs = TIMEOUT_MS,
-  /** Extra `fetch` options, e.g. Next.js `next`. */
-  init?: object,
 ) {
   const { apiKey } = config;
   if (!apiKey) {
     throw new Error('Missing API key. Set KEYTRA_API_KEY (e.g. in .env.local) or "apiKey".');
   }
   const base = `${config.url.replace(/\/+$/, "")}/api/v1/projects/${encodeURIComponent(config.project)}`;
-  const context: RequestContext = { base, apiKey, timeoutMs, init };
+  const context: RequestContext = { base, apiKey, timeoutMs };
 
   return {
     push: (namespace: string, prune: boolean, body: string) =>

@@ -46,7 +46,6 @@ describe("typegen", () => {
       await writeFile(
         join(dir, "usage.ts"),
         `import { createTranslator, type TranslateFn } from "@keytra/react";
-import { createKeytraServer } from "@keytra/react/server";
 
 const t = createTranslator({ locale: "en", messages: {} });
 t("auth.login");
@@ -66,14 +65,6 @@ t("cart.items_one", { count: 1, user: "Ada" });
 t("auth.login", { x: 1 });
 // @ts-expect-error unknown key
 t("auth.nope");
-
-export async function server() {
-  const i18n = createKeytraServer({ locales: ["en"], defaultLocale: "en", loadMessages: () => ({}) });
-  const home = await i18n.getTranslations("en", "home");
-  home("welcome", { name: "Ada", count: 1, "x.y": 2 });
-  // @ts-expect-error missing params on the server too
-  home("welcome");
-}
 export type Check = TranslateFn;
 `,
       );
@@ -85,7 +76,6 @@ export type Check = TranslateFn;
             typeRoots: [join(repo, "node_modules/@types")],
             paths: {
               "@keytra/react": [join(repo, "src/index.ts")],
-              "@keytra/react/server": [join(repo, "src/server.ts")],
             },
           },
           include: ["*.ts"],

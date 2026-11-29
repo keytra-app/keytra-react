@@ -32,8 +32,8 @@ const importPath = (from: string, file: string) => {
 };
 
 /**
- * `locales/index.ts`: JSON imports, `keytra` props for `<KeytraProvider {...keytra}>`, bound
- * server helpers and, when `messages` is given, the key types. Null without any messages.
+ * `locales/index.ts`: JSON imports, `keytra` props for `<KeytraProvider {...keytra}>` and,
+ * when `messages` is given, the key types. Null without any messages.
  */
 export async function renderIndex(
   config: ResolvedConfig,
@@ -64,12 +64,10 @@ export async function renderIndex(
   });
 
   return [
-    `${HEADER}\nimport { bindKeytraServer } from "@keytra/react/server";\n${imports.join("\n")}\n`,
+    `${HEADER}\n${imports.join("\n")}\n`,
     `export const keytra = {\n  defaultLocale: ${JSON.stringify(defaultLocale)},\n` +
       `  locales: [${locales.map((l) => JSON.stringify(l)).join(", ")}],\n` +
       `  catalog: {\n${entries.join("\n")}\n  },\n} as const;\n`,
-    "export const { getTranslations, getFormatter, resolveLocale, getDirection } =\n" +
-      "  bindKeytraServer(keytra);\n",
     ...(messages ? [renderAugmentation(messages)] : []),
   ].join("\n");
 }

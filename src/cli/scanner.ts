@@ -114,22 +114,10 @@ function literalAt(code: string, index: number): { text: string; dynamic: boolea
   return { text, dynamic: match[4] === "${" };
 }
 
-/** Index after the comma that ends the call argument starting at `at`, or -1 if it is the last. */
-function afterFirstArgument(code: string, at: number): number {
-  for (let depth = 0, i = at; i < code.length && i < at + 500; i++) {
-    const char = code[i]!;
-    if ("([{".includes(char)) depth++;
-    else if (")]}".includes(char) && depth-- === 0) return -1;
-    else if (char === "," && depth === 0) return i + 1;
-  }
-  return -1;
-}
-
 const join2 = (namespace: string | undefined, key: string) =>
   namespace ? `${namespace}.${key}` : key;
 
-const BINDING_RE =
-  /\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:await\s+)?(?:[\w$]+\.)*(useT|getTranslations)\s*\(/g;
+const BINDING_RE = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:[\w$]+\.)*useT\s*\(/g;
 
 /** Finds `t("key")`, `t.rich("key")`, `<Trans i18nKey="key">` and namespaces from `useT("ns")`. */
 export function scanCode(source: string, file: string): Omit<ScanResult, "files"> {
@@ -157,10 +145,9 @@ export function scanCode(source: string, file: string): Omit<ScanResult, "files"
   // shortcut: bindings are per file by name, the nearest one above a call wins (no real scopes).
   const bindings: { name: string; namespace: string | undefined; index: number }[] = [];
   for (const match of code.matchAll(BINDING_RE)) {
-    const [whole, name = "", fn] = match;
-    let at = match.index + whole.length;
-    if (fn === "getTranslations") at = afterFirstArgument(code, at);
-    const literal = at === -1 ? null : literalAt(code, code.slice(at).search(/\S/) + at);
+    const [whole, name = ""] = match;
+    const at = match.index + whole.length;
+    const literal = literalAt(code, code.slice(at).search(/\S/) + at);
     bindings.push({
       name,
       namespace: literal && !literal.dynamic ? literal.text || undefined : undefined,
