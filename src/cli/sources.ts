@@ -101,6 +101,35 @@ export async function readSources(
   return sources;
 }
 
+export interface Target extends Source {
+  locale: string;
+}
+
+/**
+ * Translation files next to the sources: `paths.output` for every locale except the source one
+ * (only `config.locales`, if set). Namespaces without a pushed source are left out.
+ */
+export async function readTargets(
+  config: ResolvedConfig,
+  cwd: string,
+  sources: Source[],
+): Promise<Target[]> {
+  let pattern = config.paths.output;
+  if (!pattern.includes("{locale}")) return [];
+  if (!/\.json$/i.test(pattern)) pattern = `${pattern}/*.json`;
+  const pushed = new Set(sources.map((s) => s.namespace));
+  const [single] = sources.length === 1 ? sources : [];
+  const targets: Target[] = [];
+  for (const { file, namespace: matched, locale } of await matchFiles(config.root, pattern)) {
+    if (!locale || locale === config.sourceLocale) continue;
+    if (config.locales.length && !config.locales.includes(locale)) continue;
+    const namespace = matched ?? single?.namespace ?? stem(file);
+    if (!pushed.has(namespace)) continue;
+    targets.push({ ...(await readSource(cwd, { file, namespace })), locale });
+  }
+  return targets;
+}
+
 export function flatten(node: Record<string, unknown>, prefix = ""): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(node)) {

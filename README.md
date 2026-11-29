@@ -297,7 +297,7 @@ t("cart.items", { count: 2 }); // plural keys need count: number
 | Command          | Does                                               | Options                                              |
 | ---------------- | -------------------------------------------------- | ---------------------------------------------------- |
 | `keytra init`    | Create `keytra.config.ts`                          | `--force`                                            |
-| `keytra push`    | Upload source keys                                 | `--prune`, `--namespace <ns>`, `--dry-run`           |
+| `keytra push`    | Upload source keys and missing translations        | `--prune`, `--namespace <ns>`, `--dry-run`           |
 | `keytra pull`    | Download translations, generate `locales/index.ts` | `--locales <de,fr>`, `--no-types`                    |
 | `keytra status`  | Progress per locale                                | `--fail-on-incomplete`                               |
 | `keytra check`   | Compare keys in code with source files             | `--no-fail-on-missing`, `--fail-on-unused`, `--json` |
@@ -306,6 +306,7 @@ t("cart.items", { count: 2 }); // plural keys need count: number
 
 Global: `--config <path>`, `-h, --help`, `-v, --version`.
 
+- **`push`** also uploads the target files in `paths.output` (only `locales`, if set). They only fill translations missing on the server: existing ones are kept, and values equal to the source text (the `pull` fallback) are skipped.
 - **`push --prune`** deletes server keys missing locally, including their translations.
 - **`pull --no-types`** leaves `locales/index.ts` and `types` untouched.
 - **`status --fail-on-incomplete`** exits with 1 if a locale is missing or outdated: handy in CI.

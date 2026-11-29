@@ -173,6 +173,27 @@ describe("keytra", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("push also sends existing target translations, after the sources", async () => {
+    await config('locales: ["de"],');
+    await put("locales/en/auth.json", '{"login":"Log in"}');
+    await put("locales/de/auth.json", '{"login":"Anmelden"}');
+    await put("locales/fr/auth.json", '{"login":"Connexion"}');
+    await put("locales/de/other.json", '{"x":"X"}');
+
+    expect((await keytra(["push", "--dry-run"])).out).toContain(
+      "de/auth: 1 keys from locales/de/auth.json",
+    );
+    expect(requests).toHaveLength(0);
+
+    const result = await keytra(["push"]);
+    expect(result.out).toContain("de/auth: +2 =0");
+    expect(requests.map((r) => r.path)).toEqual([
+      "/api/v1/projects/demo/push?namespace=auth&prune=false",
+      "/api/v1/projects/demo/push?namespace=auth&prune=false&locale=de",
+    ]);
+    expect(JSON.parse(requests[1]!.body)).toEqual({ login: "Anmelden" });
+  });
+
   it.each(["locales/en", "locales/en/*.json"])("push accepts %s", async (source) => {
     await config("", source);
     await put("locales/en/a.json", '{"a":"A"}');

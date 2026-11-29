@@ -124,10 +124,11 @@ export function createClient(
   const context: RequestContext = { base, apiKey, timeoutMs };
 
   return {
-    push: (namespace: string, prune: boolean, body: string) =>
+    /** With `locale`, a target language file: the server only fills missing translations. */
+    push: (namespace: string, prune: boolean, body: string, locale?: string) =>
       request(
         context,
-        `push?${new URLSearchParams({ namespace, prune: String(prune) })}`,
+        `push?${new URLSearchParams({ namespace, prune: String(prune), ...(locale && { locale }) })}`,
         isPushStats,
         body,
       ),
