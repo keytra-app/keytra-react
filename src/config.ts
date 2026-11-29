@@ -23,7 +23,7 @@ export interface KeytraConfig {
   fallback?: "source" | "empty";
   /** @default 2 */
   indent?: number;
-  /** Remove keys that no longer exist on the server. @default false */
+  /** `push` deletes server keys (and their translations) missing from the source files. @default false */
   prune?: boolean;
   /** Path for generated `.d.ts` key types, or `false` to skip generation. */
   types?: string | false;
