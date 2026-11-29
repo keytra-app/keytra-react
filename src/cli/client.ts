@@ -67,10 +67,11 @@ interface RequestContext {
   base: string;
   apiKey: string;
   timeoutMs: number;
+  init?: object | undefined;
 }
 
 async function request<T>(
-  { base, apiKey, timeoutMs }: RequestContext,
+  { base, apiKey, timeoutMs, init }: RequestContext,
   path: string,
   isValid: (value: unknown) => value is T,
   body?: string,
@@ -80,6 +81,7 @@ async function request<T>(
   let text: string;
   try {
     response = await fetch(endpoint, {
+      ...init,
       method: body === undefined ? "GET" : "POST",
       body: body ?? null,
       headers: {
@@ -115,13 +117,15 @@ async function request<T>(
 export function createClient(
   config: Pick<ResolvedConfig, "url" | "project" | "apiKey">,
   timeoutMs = TIMEOUT_MS,
+  /** Extra `fetch` options, e.g. Next.js `next`. */
+  init?: object,
 ) {
   const { apiKey } = config;
   if (!apiKey) {
     throw new Error('Missing API key. Set KEYTRA_API_KEY (e.g. in .env.local) or "apiKey".');
   }
   const base = `${config.url.replace(/\/+$/, "")}/api/v1/projects/${encodeURIComponent(config.project)}`;
-  const context: RequestContext = { base, apiKey, timeoutMs };
+  const context: RequestContext = { base, apiKey, timeoutMs, init };
 
   return {
     push: (namespace: string, prune: boolean, body: string) =>
@@ -131,7 +135,7 @@ export function createClient(
         isPushStats,
         body,
       ),
-    pull: (locale: string, query: { namespace: string; format: string; fallback: string }) =>
+    pull: (locale: string, query: { namespace?: string; format?: string; fallback?: string }) =>
       request(
         context,
         `pull/${encodeURIComponent(locale)}?${new URLSearchParams(query)}`,

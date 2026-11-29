@@ -66,8 +66,8 @@ function planTargets(config: ResolvedConfig, locales: string[]): Target[] {
 }
 
 /** With several namespaces, keys are prefixed like in `messages={{ auth, common }}`. */
-async function sourceKeys(client: Client, config: ResolvedConfig): Promise<string[]> {
-  const keys: string[] = [];
+async function sourceMessages(client: Client, config: ResolvedConfig) {
+  const messages: Record<string, string> = {};
   const namespaces = [...new Set(config.namespaces)];
   for (const namespace of namespaces) {
     const data = await client.pull(config.sourceLocale, {
@@ -76,13 +76,19 @@ async function sourceKeys(client: Client, config: ResolvedConfig): Promise<strin
       fallback: "source",
     });
     const prefix = namespaces.length > 1 ? `${namespace}.` : "";
-    keys.push(...Object.keys(data).map((key) => prefix + key));
+    for (const [key, value] of Object.entries(data)) {
+      if (typeof value === "string") messages[prefix + key] = value;
+    }
   }
-  return keys;
+  return messages;
 }
 
-export async function pull(options: PullOptions): Promise<void> {
-  const config = await loadConfig(options);
+/** `quiet` logs only files that changed (for `keytra watch --poll`). */
+export async function pullWithConfig(
+  config: ResolvedConfig,
+  options: Omit<PullOptions, "configPath">,
+  quiet = false,
+): Promise<void> {
   const client = createClient(config);
   const targets = planTargets(config, await resolveLocales(client, config, options.locales));
   if (!targets.length) console.warn("The project has no target locales. No translations pulled.");
@@ -100,9 +106,13 @@ export async function pull(options: PullOptions): Promise<void> {
     files.push({ path, content: `${JSON.stringify(data, null, indent)}\n` });
   }
   if (options.types && config.types) {
-    const content = renderTypes(await sourceKeys(client, config));
+    const content = renderTypes(await sourceMessages(client, config));
     files.push({ path: resolve(config.root, config.types), content });
   }
 
-  for (const { path, content } of files) await writeIfChanged(options.cwd, path, content);
+  for (const { path, content } of files) await writeIfChanged(options.cwd, path, content, quiet);
+}
+
+export async function pull(options: PullOptions): Promise<void> {
+  return pullWithConfig(await loadConfig(options), options);
 }

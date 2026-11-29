@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -239,6 +239,104 @@ describe("keytra", () => {
     incomplete = false;
     expect((await keytra(["status", "--fail-on-incomplete"])).code).toBe(0);
   });
+
+  it("check reports missing, unused and dynamic keys", async () => {
+    await config();
+    await put(
+      "locales/en/auth.json",
+      '{"login":"Log in","old":"Old","items_one":"1 item","items_other":"{count} items"}',
+    );
+    await put("locales/en/common.json", '{"ok":"OK","errors":{"a":"A"}}');
+    await put(
+      "src/app.tsx",
+      'const t = useT("auth");\nt("login"); t("items", { count: 2 });\nt("logout");\n// t("old")\n',
+    );
+    await put(
+      "src/lib/b.ts",
+      'const c = useT();\nc("common.ok"); c("common.new"); c(`common.errors.${x}`);',
+    );
+    await put("src/node_modules/x.ts", 't("common.ignored");');
+
+    const result = await keytra(["check"]);
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("Key check failed: 2 missing.");
+    expect(result.out).toMatch(/auth\.logout\n\s+src\/app\.tsx:3/);
+    expect(result.out).toContain("common.new");
+    expect(result.out).toContain("auth.old  locales/en/auth.json");
+    expect(result.out).not.toMatch(/ignored|auth\.items|common\.errors\.a/);
+    expect(result.out).toContain('src/lib/b.ts:2  c("common.ok");');
+    expect(result.out).toContain("2 files scanned: 2 missing, 1 unused, 1 dynamic.");
+
+    expect((await keytra(["check", "--no-fail-on-missing"])).code).toBe(0);
+    const json = await keytra(["check", "--no-fail-on-missing", "--fail-on-unused", "--json"]);
+    expect(json.code).toBe(1);
+    const report = JSON.parse(json.out);
+    expect(report.missing.map((m: { key: string }) => m.key)).toEqual([
+      "auth.logout",
+      "common.new",
+    ]);
+    expect(report.unused).toEqual([{ key: "auth.old", file: "locales/en/auth.json" }]);
+  });
+
+  it("extract is a dry run unless --write, then adds sorted keys", async () => {
+    await config();
+    await put("locales/en/auth.json", '{"z":"Z","login":"Log in"}');
+    await put("locales/en/common.json", "{}");
+    await put("src/a.ts", 't("auth.form.title"); t("auth.login"); t("common.ok"); t("other.x");');
+
+    const dry = await keytra(["extract"]);
+    expect(dry.out).toContain("Dry run: 2 keys would be added. Run with --write.");
+    expect(dry.err).toContain('other.x: no source file for namespace "other"');
+    expect(await read("locales/en/auth.json")).toBe('{"z":"Z","login":"Log in"}');
+
+    expect((await keytra(["extract", "--write"])).code).toBe(0);
+    expect(await read("locales/en/auth.json")).toBe(
+      '{\n  "form": {\n    "title": ""\n  },\n  "login": "Log in",\n  "z": "Z"\n}\n',
+    );
+    await put("src/b.ts", 't("common.zz");');
+    await keytra(["extract", "--write", "--default-value"]);
+    expect(JSON.parse(await read("locales/en/common.json"))).toEqual({ ok: "", zz: "common.zz" });
+    // Only the key without a source file is left.
+    expect((await keytra(["check"])).out).toContain("1 missing");
+  });
+
+  it("watch pushes changed sources, regenerates types, polls and stops on SIGINT", async () => {
+    await config('types: "keytra.d.ts",');
+    await put("locales/en/auth.json", '{"login":"Log in"}');
+    await put("locales/en/common.json", '{"ok":"OK"}');
+    expect((await keytra(["watch", "--local-only", "--poll", "5"])).err).toContain("--poll needs");
+    expect((await keytra(["watch", "--poll", "0"])).err).toContain("at least 1");
+
+    const child = spawn(
+      process.execPath,
+      ["--no-deprecation", "--import", register, cli, "watch", "--poll", "1"],
+      { cwd: dir, env: { PATH: process.env.PATH } },
+    );
+    let out = "";
+    child.stdout.on("data", (chunk) => (out += chunk));
+    child.stderr.on("data", (chunk) => (out += chunk));
+    const until = async (ok: () => boolean) => {
+      for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 50));
+      expect(ok()).toBe(true);
+    };
+    const exit = new Promise<number | null>((done) => child.on("exit", done));
+    try {
+      await until(() => out.includes("Watching locales/en"));
+      await put("locales/en/auth.json", '{"login":"Log in","hello":"Hi {name}"}');
+      const pushes = () => requests.filter((r) => r.method === "POST").map((r) => r.path);
+      await until(() => pushes().length === 2);
+      expect(pushes()).toEqual([
+        "/api/v1/projects/demo/push?namespace=auth&prune=false",
+        "/api/v1/projects/demo/push?namespace=common&prune=false",
+      ]);
+      await until(() => requests.some((r) => r.path.startsWith("/api/v1/projects/demo/pull/de")));
+      await until(() => out.includes("keytra.d.ts"));
+    } finally {
+      child.kill("SIGINT");
+    }
+    expect(await exit).toBe(0);
+    expect(out).toContain("Stopped.");
+  }, 15_000);
 
   it("never prints the API key, and process.env beats .env files", async () => {
     await config();

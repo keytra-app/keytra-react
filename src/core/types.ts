@@ -5,46 +5,80 @@ export interface TranslationMessages {
 }
 
 /**
- * Augment with your source messages to type every `t()` call:
+ * Augment to type every `t()` call. `pnpm keytra pull` generates this; any one field is enough:
  *
  * declare module "@keytra/react" {
  *   interface KeytraRegister {
+ *     // Strictest: keys plus their placeholders. `never` means "no params".
+ *     params: { "home.welcome": { name: string | number }; "nav.save": never };
+ *     // Or keys only (params stay optional and untyped):
+ *     keys: "home.welcome" | "nav.save";
+ *     // Or the source messages themselves:
  *     messages: typeof import("./locales/en/default.json");
  *   }
  * }
  */
 export interface KeytraRegister {}
 
+export type PluralCategory = Intl.LDMLPluralRule;
+
+/** `items_one` and `items_other` are both called as `t("items", { count })`. */
+type PluralBase<K extends string> = K extends `${infer Base}_${PluralCategory}` ? Base : K;
+
+/** Dot paths of a message tree; plural objects (`{ one, other }`) and `_one` suffixes collapse to their base key. */
 export type DotPaths<T> = {
   [K in keyof T & string]: T[K] extends string
-    ? K
+    ? PluralBase<K>
     : T[K] extends object
-      ? `${K}.${DotPaths<T[K]>}`
+      ? keyof T[K] extends PluralCategory
+        ? K
+        : `${K}.${DotPaths<T[K]>}`
       : never;
 }[keyof T & string];
 
-export type MessageKey = KeytraRegister extends { messages: infer M } ? DotPaths<M> : string;
+/** Key -> params map for keys whose placeholders are unknown: params stay optional. */
+export type LooseParams<K extends string> = Record<K, TranslationParams | undefined>;
+
+/** Key -> params map of the registered messages (`never` = no params, `undefined` in the type = optional). */
+export type MessageParams = KeytraRegister extends { params: infer P }
+  ? P
+  : KeytraRegister extends { keys: infer K extends string }
+    ? LooseParams<K>
+    : KeytraRegister extends { messages: infer M }
+      ? LooseParams<DotPaths<M>>
+      : LooseParams<string>;
+
+export type MessageKey = keyof MessageParams & string;
+
+/** The arguments after the key: none, optional or required params. */
+export type ParamsArgs<P> = [P] extends [never]
+  ? []
+  : undefined extends P
+    ? [params?: P]
+    : [params: P];
 
 type Prefixes<K extends string> = K extends `${infer Head}.${infer Rest}`
   ? Head | `${Head}.${Prefixes<Rest>}`
   : never;
 
-type StripPrefix<K extends string, N extends string> = K extends `${N}.${infer Rest}`
-  ? Rest
-  : never;
+export type Namespace<M = MessageParams> = string extends keyof M
+  ? string
+  : Prefixes<keyof M & string>;
 
-export type Namespace<K extends string = MessageKey> = string extends K ? string : Prefixes<K>;
+/** Keys under `N.`, with the prefix stripped and their params kept. */
+export type ScopedParams<M, N extends string | undefined> = N extends string
+  ? string extends keyof M
+    ? M
+    : { [K in keyof M & string as K extends `${N}.${infer Rest}` ? Rest : never]: M[K] }
+  : M;
 
-export type ScopedKey<K extends string, N extends string | undefined> = N extends string
-  ? string extends K
-    ? string
-    : StripPrefix<K, N>
-  : K;
-
-export type TranslateFn<K extends string = MessageKey> = (
+export type TranslateFn<M = MessageParams> = <K extends keyof M & string>(
   key: K,
-  params?: TranslationParams,
+  ...params: ParamsArgs<M[K]>
 ) => string;
+
+/** Runtime shape behind every typed `TranslateFn`. */
+export type UntypedTranslate = (key: string, params?: TranslationParams) => string;
 
 export type MissingKeyHandler = (key: string, locale: string) => void;
 
@@ -57,8 +91,6 @@ export interface TranslatorOptions<N extends string | undefined = undefined> {
   namespace?: N;
 }
 
-export type CreateTranslator<K extends string = MessageKey> = <
-  N extends Namespace<K> | undefined = undefined,
->(
+export type CreateTranslator<M = MessageParams> = <N extends Namespace<M> | undefined = undefined>(
   options: TranslatorOptions<N>,
-) => TranslateFn<ScopedKey<K, N>>;
+) => TranslateFn<ScopedParams<M, N>>;
