@@ -1,0 +1,34 @@
+export interface KeytraPaths {
+  /** Source-locale file pattern, e.g. `locales/{locale}/{namespace}.json`. */
+  source: string;
+  /** Target-locale file pattern; defaults to `source`. */
+  output?: string;
+}
+
+export interface KeytraConfig {
+  url: string;
+  project: string;
+  /** Falls back to `KEYTRA_API_KEY` in the CLI. */
+  apiKey?: string;
+  /** @default "en" */
+  sourceLocale?: string;
+  /** Empty or omitted pulls every target locale configured on the Keytra server. */
+  locales?: string[];
+  /** @default ["default"] */
+  namespaces?: string[];
+  paths: KeytraPaths;
+  /** @default "nested" */
+  format?: "nested" | "flat";
+  /** @default "source" */
+  fallback?: "source" | "empty";
+  /** @default 2 */
+  indent?: number;
+  /** Remove keys that no longer exist on the server. @default false */
+  prune?: boolean;
+  /** Path for generated `.d.ts` key types, or `false` to skip generation. */
+  types?: string | false;
+}
+
+export function defineConfig(config: KeytraConfig): KeytraConfig {
+  return config;
+}
