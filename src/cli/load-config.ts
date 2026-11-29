@@ -81,7 +81,18 @@ function findProblems(raw: Record<string, unknown>): string[] {
   );
   optional("prune", (v) => typeof v === "boolean", "a boolean");
   optional("types", (v) => v === false || isText(v), "a file path or false");
+  optional("generate", (v) => v === false || isText(v), "a file path or false");
   return problems;
+}
+
+/** `locales/{locale}/{namespace}.json` -> `locales/index.ts`: the directory before the first placeholder. */
+export function defaultIndexPath(output: string): string {
+  const fixed: string[] = [];
+  for (const part of output.split(/[\\/]/).slice(0, -1)) {
+    if (/[{*?]/.test(part)) break;
+    fixed.push(part);
+  }
+  return [...fixed, "index.ts"].join("/");
 }
 
 function validate(raw: unknown, root: string): ResolvedConfig {
@@ -92,6 +103,7 @@ function validate(raw: unknown, root: string): ResolvedConfig {
   if (problems.length) throw new Error(`Invalid config:\n  - ${problems.join("\n  - ")}`);
 
   const config = raw as unknown as KeytraConfig;
+  const output = config.paths.output ?? config.paths.source;
   return {
     url: config.url,
     project: config.project,
@@ -101,7 +113,7 @@ function validate(raw: unknown, root: string): ResolvedConfig {
     namespaces: config.namespaces ?? ["default"],
     paths: {
       source: config.paths.source,
-      output: config.paths.output ?? config.paths.source,
+      output,
       src: config.paths.src ?? "src",
     },
     format: config.format ?? "nested",
@@ -109,6 +121,7 @@ function validate(raw: unknown, root: string): ResolvedConfig {
     indent: config.indent ?? 2,
     prune: config.prune ?? false,
     types: config.types ?? false,
+    generate: config.generate ?? defaultIndexPath(output),
     root,
   };
 }

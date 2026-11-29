@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  bindKeytraServer,
   createKeytraServer,
   fetchKeytraMessages,
   KeytraApiError,
@@ -103,6 +104,42 @@ describe("createKeytraServer", () => {
     expect(i18n.resolveLocale(null)).toBe("en");
     expect(i18n.getFormatter("de").number(1.5)).toBe("1,5");
     expect(i18n.getDirection("de")).toBe("ltr");
+  });
+});
+
+describe("bindKeytraServer", () => {
+  const keytra = {
+    defaultLocale: "en",
+    locales,
+    catalog: {
+      en: {
+        home: { title: "Hello {name}", onlyEn: "English" },
+        items: { one: "1", other: "{count}" },
+      },
+      de: { home: { title: "Hallo {name}", bold: "<b>Fett</b>" } },
+      fr: {},
+    },
+  } as const;
+  const server = bindKeytraServer({ ...keytra, fallbackLocale: "en" });
+
+  it("translates synchronously for nothing, a locale or request headers", () => {
+    expect(server.getTranslations()("home.title", { name: "Ada" })).toBe("Hello Ada");
+    expect(server.getTranslations("de", "home")("title", { name: "Ada" })).toBe("Hallo Ada");
+    const headers = new Headers({ "accept-language": "de-DE,de;q=0.9" });
+    const t = server.getTranslations(headers, "home");
+    expect(t("title", { name: "Ada" })).toBe("Hallo Ada");
+    expect(t("onlyEn")).toBe("English");
+    expect(t.rich("bold", { b: (chunks) => chunks })).toHaveLength(1);
+    expect(server.getTranslations("en")("items", { count: 3 })).toBe("3");
+  });
+
+  it("resolves locales and formats", () => {
+    expect(server.resolveLocale()).toBe("en");
+    expect(server.resolveLocale("fr-CA, de;q=0.5")).toBe("fr");
+    expect(server.resolveLocale(new Headers({ "accept-language": "es" }))).toBe("en");
+    expect(server.getFormatter().number(1.5)).toBe("1.5");
+    expect(server.getFormatter("de").number(1.5)).toBe("1,5");
+    expect(server.getDirection("de")).toBe("ltr");
   });
 });
 

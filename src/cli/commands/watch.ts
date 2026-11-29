@@ -4,6 +4,7 @@ import { createClient, redact } from "../client";
 import { writeIfChanged } from "../files";
 import { loadConfig, type GlobalOptions } from "../load-config";
 import { findSources, readSources, sourceMessages } from "../sources";
+import { writeIndex } from "../codegen";
 import { renderTypes } from "../typegen";
 import { pullWithConfig } from "./pull";
 import { pushWithConfig } from "./push";
@@ -25,17 +26,21 @@ export async function watch(options: WatchOptions): Promise<void> {
   }
   if (localOnly && seconds !== undefined)
     throw new Error("--poll needs Keytra; drop --local-only.");
-  if (localOnly && !config.types) throw new Error('--local-only needs "types" in the config.');
+  if (localOnly && !config.types && !config.generate) {
+    throw new Error('--local-only needs "types" or "generate" in the config.');
+  }
   if (!localOnly) createClient(config); // Fails early without an API key.
 
   const sync = async () => {
     const sources = await readSources(config, cwd);
     if (!localOnly)
       await pushWithConfig(config, { cwd, prune: false, namespace: undefined, dryRun: false });
+    const messages = sourceMessages(config, sources);
     if (config.types) {
-      const content = renderTypes(sourceMessages(config, sources));
+      const content = renderTypes(messages);
       await writeIfChanged(cwd, resolve(config.root, config.types), content, true);
     }
+    await writeIndex(config, cwd, messages, true);
   };
 
   // One task at a time; a failure (e.g. invalid JSON mid-edit) is reported and watching goes on.

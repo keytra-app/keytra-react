@@ -14,7 +14,7 @@ const HELP = `Usage: keytra <command> [options]
 Commands:
   init     Create keytra.config.ts            --force
   push     Upload source keys                 --prune  --namespace <ns>  --dry-run
-  pull     Download translations              --locales <de,fr>  --no-types
+  pull     Download translations, write index --locales <de,fr>  --no-types
   status   Show translation progress          --fail-on-incomplete
   check    Compare keys in code and source    --no-fail-on-missing  --fail-on-unused  --json
   extract  Add keys used in code to source    --write  --default-value

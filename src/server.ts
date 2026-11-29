@@ -9,6 +9,12 @@ export {
   type ResolveLocaleOptions,
 } from "./server/locale";
 export { createKeytraServer, type KeytraServer, type KeytraServerOptions } from "./server/factory";
+export {
+  bindKeytraServer,
+  type BindKeytraServerOptions,
+  type BoundKeytraServer,
+  type LocaleInput,
+} from "./server/bind";
 export { fetchKeytraMessages, type FetchKeytraMessagesOptions } from "./server/live";
 export { KeytraApiError } from "./cli/client";
 export type { RichComponent, RichComponents, RichTranslateFn } from "./react/rich";

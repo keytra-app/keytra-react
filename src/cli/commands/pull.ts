@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { createClient } from "../client";
 import { writeIfChanged } from "../files";
 import { loadConfig, type GlobalOptions, type ResolvedConfig } from "../load-config";
+import { writeIndex } from "../codegen";
 import { renderTypes } from "../typegen";
 
 interface PullOptions extends GlobalOptions {
@@ -105,12 +106,16 @@ export async function pullWithConfig(
     }
     files.push({ path, content: `${JSON.stringify(data, null, indent)}\n` });
   }
-  if (options.types && config.types) {
-    const content = renderTypes(await sourceMessages(client, config));
-    files.push({ path: resolve(config.root, config.types), content });
+  // Key types go to `types` if set, else into the generated index.
+  const wantsTypes = options.types && (config.types || config.generate);
+  const messages = wantsTypes ? await sourceMessages(client, config) : null;
+  if (messages && config.types) {
+    files.push({ path: resolve(config.root, config.types), content: renderTypes(messages) });
   }
 
   for (const { path, content } of files) await writeIfChanged(options.cwd, path, content, quiet);
+  // After the JSON files, since the index imports what is on disk. Without types it would lose them.
+  if (options.types) await writeIndex(config, options.cwd, messages, quiet);
 }
 
 export async function pull(options: PullOptions): Promise<void> {

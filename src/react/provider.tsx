@@ -41,8 +41,14 @@ export interface KeytraProviderProps {
   locales?: readonly string[];
   /** Messages for `locale ?? defaultLocale`, available on the server and the first paint. */
   messages?: TranslationMessages;
+  /**
+   * Messages of every locale, e.g. `{ en, de }` from the generated `locales/index.ts`.
+   * Serializable, so a Server Component can render the provider. Switching is synchronous,
+   * and `locales` defaults to its keys.
+   */
+  catalog?: Readonly<Record<string, TranslationMessages>>;
   fallbackMessages?: TranslationMessages;
-  /** Loads other locales on demand. Results are cached; only the latest request is applied. */
+  /** Loads locales missing from `catalog` on demand. Results are cached; only the latest request is applied. */
   loadMessages?: (locale: string) => Promise<LoadedMessages>;
   /** Remember the locale in `localStorage` and sync it across tabs. @default true */
   persist?: boolean;
@@ -87,8 +93,9 @@ const unwrap = (loaded: LoadedMessages): TranslationMessages =>
 export function KeytraProvider({
   locale: controlledLocale,
   defaultLocale,
-  locales: supportedLocales,
+  locales: localesProp,
   messages,
+  catalog: messagesByLocale,
   fallbackMessages,
   loadMessages,
   persist = true,
@@ -101,6 +108,11 @@ export function KeytraProvider({
   children,
 }: KeytraProviderProps) {
   const isControlled = controlledLocale !== undefined;
+  const catalogLocales = useMemo(
+    () => messagesByLocale && Object.keys(messagesByLocale),
+    [messagesByLocale],
+  );
+  const supportedLocales = localesProp ?? catalogLocales;
   const homeLocale = defaultLocale ?? supportedLocales?.[0] ?? controlledLocale ?? "en";
   // The locale `messages` belongs to. Identical on server and client, so hydration never mismatches.
   const baseLocale = controlledLocale ?? homeLocale;
@@ -111,6 +123,9 @@ export function KeytraProvider({
 
   const resolve = (code: string): Shown | undefined => {
     if (code === baseLocale && messages) return { locale: code, messages };
+    if (messagesByLocale && Object.hasOwn(messagesByLocale, code)) {
+      return { locale: code, messages: messagesByLocale[code]! };
+    }
     const cached = cache.current.get(code);
     if (cached) return { locale: code, messages: cached };
     return loadMessages ? undefined : { locale: code, messages: messages ?? EMPTY };

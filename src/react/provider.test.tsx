@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TranslationMessages } from "../core/types";
 import { useFormatter, useKeytra } from "./hooks";
+import { LanguageSwitcher } from "./language-switcher";
 import { KeytraProvider, type KeytraProviderProps } from "./provider";
 import { clearUserLocale, getUserLocale, setUserLocale } from "./storage";
 
@@ -195,6 +196,44 @@ describe("loadMessages", () => {
     await act(async () => fireEvent.click(screen.getByText("fr")));
     expect(out()).toBe("en|Hello|ltr|false|en,de,fr,ar");
     expect(error).toHaveBeenCalledWith(expect.stringContaining('"fr"'), expect.any(Error));
+  });
+});
+
+describe("catalog", () => {
+  const keytra = { defaultLocale: "en", locales: ["en", "de", "fr"], catalog: catalogs } as const;
+  const Switcher = () => (
+    <KeytraProvider {...keytra}>
+      <Consumer />
+      <LanguageSwitcher />
+    </KeytraProvider>
+  );
+
+  it("switches synchronously, derives locales and restores localStorage", async () => {
+    localStorage.setItem("keytra_locale", "de");
+    render(<Switcher />);
+    await act(async () => {});
+    expect(out()).toBe("de|Hallo|ltr|false|en,de,fr");
+
+    fireEvent.click(screen.getByText("fr"));
+    expect(out()).toBe("fr|Bonjour|ltr|false|en,de,fr");
+    expect(getUserLocale()).toBe("fr");
+
+    act(() => setUserLocale("en"));
+    expect(out()).toBe("en|Hello|ltr|false|en,de,fr");
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "de" } });
+    expect(out()).toMatch(/^de\|Hallo/);
+  });
+
+  it("derives locales from the catalog keys", async () => {
+    render(
+      <KeytraProvider catalog={{ de: catalogs.de!, ar: catalogs.ar! }}>
+        <Consumer />
+      </KeytraProvider>,
+    );
+    expect(out()).toBe("de|Hallo|ltr|false|de,ar");
+    await act(async () => setUserLocale("ar"));
+    expect(out()).toBe("ar|مرحبا|rtl|false|de,ar");
   });
 });
 

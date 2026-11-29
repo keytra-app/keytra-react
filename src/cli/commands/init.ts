@@ -17,7 +17,8 @@ export default defineConfig({
     // With several namespaces: "locales/{locale}/{namespace}.json" for both paths.
     output: "locales/{locale}.json",
   },
-  types: "keytra.d.ts",
+  // "keytra pull" writes locales/index.ts: provider props, server helpers and key types.
+  // generate: "locales/index.ts",
 });
 `;
 

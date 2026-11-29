@@ -27,8 +27,13 @@ export interface KeytraConfig {
   indent?: number;
   /** `push` deletes server keys (and their translations) missing from the source files. @default false */
   prune?: boolean;
-  /** Path for generated `.d.ts` key types, or `false` to skip generation. */
+  /** Path for a separate `.d.ts` with the key types; by default they live in `generate`. */
   types?: string | false;
+  /**
+   * Generated module with `keytra` props for `<KeytraProvider {...keytra}>`, server helpers
+   * and key types, or `false` to skip it. @default "<output directory>/index.ts"
+   */
+  generate?: string | false;
 }
 
 export function defineConfig(config: KeytraConfig): KeytraConfig {
