@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import pkg from "../../package.json";
-import { check, extract } from "./commands/extract";
+import { check } from "./commands/check";
 import { init } from "./commands/init";
 import { pull } from "./commands/pull";
 import { push } from "./commands/push";
@@ -13,12 +13,12 @@ const HELP = `Usage: keytra <command> [options]
 
 Commands:
   init     Create keytra.config.ts            --force
-  push     Upload source keys + translations  --prune  --namespace <ns>  --dry-run
+  push     Upload source keys + translations  --prune  --namespace <ns>  --dry-run  --translate
   pull     Download translations, write index --locales <de,fr>  --no-types
   status   Show translation progress          --fail-on-incomplete
-  check    Compare keys in code and source    --no-fail-on-missing  --fail-on-unused  --json
-  extract  Add keys used in code to source    --write  --default-value
-  watch    Push (or retype) on source changes --local-only  --poll <seconds>
+  check    Compare keys in code and source    --fix  --default-value  --no-fail-on-missing
+                                              --fail-on-unused  --json
+  watch    Regenerate types on source changes --push  --poll <seconds>
 
 Global options:
   --config <path>  Config file (default: keytra.config.{ts,mts,js,mjs})
@@ -33,12 +33,18 @@ const globalOptions = {
 
 const commandOptions = {
   init: ["force"],
-  push: ["prune", "namespace", "dry-run"],
+  push: ["prune", "namespace", "dry-run", "translate"],
   pull: ["locales", "no-types"],
   status: ["fail-on-incomplete"],
-  check: ["fail-on-missing", "no-fail-on-missing", "fail-on-unused", "json"],
-  extract: ["write", "default-value"],
-  watch: ["local-only", "poll"],
+  check: [
+    "fail-on-missing",
+    "no-fail-on-missing",
+    "fail-on-unused",
+    "json",
+    "fix",
+    "default-value",
+  ],
+  watch: ["push", "poll"],
 };
 
 async function main(args: string[]): Promise<void> {
@@ -51,6 +57,7 @@ async function main(args: string[]): Promise<void> {
       prune: { type: "boolean" },
       namespace: { type: "string" },
       "dry-run": { type: "boolean" },
+      translate: { type: "boolean" },
       locales: { type: "string" },
       "no-types": { type: "boolean" },
       "fail-on-incomplete": { type: "boolean" },
@@ -58,9 +65,9 @@ async function main(args: string[]): Promise<void> {
       "no-fail-on-missing": { type: "boolean" },
       "fail-on-unused": { type: "boolean" },
       json: { type: "boolean" },
-      write: { type: "boolean" },
+      fix: { type: "boolean" },
       "default-value": { type: "boolean" },
-      "local-only": { type: "boolean" },
+      push: { type: "boolean" },
       poll: { type: "string" },
     },
   });
@@ -86,6 +93,7 @@ async function main(args: string[]): Promise<void> {
         prune: values.prune ?? false,
         namespace: values.namespace,
         dryRun: values["dry-run"] ?? false,
+        translate: values.translate ?? false,
       });
     case "pull":
       return pull({ ...global, locales: values.locales, types: !values["no-types"] });
@@ -97,15 +105,11 @@ async function main(args: string[]): Promise<void> {
         failOnMissing: !values["no-fail-on-missing"],
         failOnUnused: values["fail-on-unused"] ?? false,
         json: values.json ?? false,
-      });
-    case "extract":
-      return extract({
-        ...global,
-        write: values.write ?? false,
+        fix: values.fix ?? false,
         defaultValue: values["default-value"] ?? false,
       });
     case "watch":
-      return watch({ ...global, localOnly: values["local-only"] ?? false, poll: values.poll });
+      return watch({ ...global, push: values.push ?? false, poll: values.poll });
   }
 }
 

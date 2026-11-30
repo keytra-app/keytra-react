@@ -95,10 +95,19 @@ export async function pullWithConfig(
   if (!targets.length) console.warn("The project has no target locales. No translations pulled.");
 
   // Download everything before writing, so a failed request leaves the project untouched.
+  const { format, fallback, indent } = config;
+  // One request per locale; per namespace only against servers without `namespace=*`.
+  const byLocale = new Map<string, Record<string, unknown>>();
+  const download = async (locale: string, namespace: string) => {
+    if (!byLocale.has(locale))
+      byLocale.set(locale, await client.pullAll(locale, { format, fallback }));
+    const all = byLocale.get(locale)!;
+    if (Object.keys(all).length) return (all[namespace] ?? {}) as Record<string, unknown>;
+    return client.pull(locale, { namespace, format, fallback });
+  };
   const files: { path: string; content: string }[] = [];
   for (const { locale, namespace, path } of targets) {
-    const { format, fallback, indent } = config;
-    const data = await client.pull(locale, { namespace, format, fallback });
+    const data = await download(locale, namespace);
     if (!Object.keys(data).length) {
       // An empty answer usually means a mistyped namespace; keep what is on disk.
       console.warn(`skipped   ${locale}/${namespace}: the server returned no keys.`);

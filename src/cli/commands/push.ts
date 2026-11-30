@@ -6,6 +6,8 @@ interface PushOptions extends GlobalOptions {
   prune: boolean;
   namespace: string | undefined;
   dryRun: boolean;
+  /** Machine-translate keys still missing in a target locale (server's default provider). */
+  translate?: boolean;
 }
 
 export async function pushWithConfig(
@@ -28,7 +30,8 @@ export async function pushWithConfig(
     for (const { locale, namespace, file, keys } of targets) {
       console.log(`${locale}/${namespace}: ${keys} keys from ${file}`);
     }
-    console.log(`Dry run: nothing pushed${prune ? " (prune enabled)" : ""}.`);
+    const flags = [prune && "prune", options.translate && "translate"].filter(Boolean);
+    console.log(`Dry run: nothing pushed${flags.length ? ` (${flags.join(", ")} enabled)` : ""}.`);
     return;
   }
 
@@ -39,8 +42,18 @@ export async function pushWithConfig(
   }
   // After the sources, so new keys exist. Existing translations on the server are kept.
   for (const { locale, namespace, body } of targets) {
-    const { added, unchanged } = await client.push(namespace, false, body, locale);
+    const { added, unchanged } = await client.push(namespace, false, body, { locale });
     console.log(`${locale}/${namespace}: +${added} =${unchanged}`);
+  }
+  // Last, so local target files win over machine output. Re-pushing the source is a no-op sync.
+  if (options.translate) {
+    for (const { namespace, body } of sources) {
+      const { translated: t } = await client.push(namespace, false, body, { translate: true });
+      if (!t) throw new Error("The server does not support --translate (Keytra 1.1 or newer).");
+      const limited = t.limited ? " (limit reached, run again for the rest)" : "";
+      console.log(`${namespace}: machine-translated ${t.translated}, failed ${t.failed}${limited}`);
+      if (t.error) throw new Error(`Machine translation failed: ${t.error}`);
+    }
   }
 }
 

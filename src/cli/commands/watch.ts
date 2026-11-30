@@ -12,28 +12,27 @@ import { pushWithConfig } from "./push";
 const DEBOUNCE_MS = 400;
 
 interface WatchOptions extends GlobalOptions {
-  localOnly: boolean;
+  /** Also push every saved source file to Keytra. Off by default: saves stay local. */
+  push: boolean;
   poll: string | undefined;
 }
 
 export async function watch(options: WatchOptions): Promise<void> {
-  const { cwd, localOnly } = options;
+  const { cwd, push } = options;
   // Never prune while watching: a half-edited file must not delete server keys.
   const config = { ...(await loadConfig(options)), prune: false };
   const seconds = options.poll === undefined ? undefined : Number(options.poll);
   if (seconds !== undefined && !(seconds >= 1)) {
     throw new Error(`--poll needs a number of seconds (at least 1), got "${options.poll}".`);
   }
-  if (localOnly && seconds !== undefined)
-    throw new Error("--poll needs Keytra; drop --local-only.");
-  if (localOnly && !config.types && !config.generate) {
-    throw new Error('--local-only needs "types" or "generate" in the config.');
+  if (!push && seconds === undefined && !config.types && !config.generate) {
+    throw new Error('Nothing to watch: set "types" or "generate", or use --push or --poll.');
   }
-  if (!localOnly) createClient(config); // Fails early without an API key.
+  if (push || seconds !== undefined) createClient(config); // Fails early without an API key.
 
   const sync = async () => {
     const sources = await readSources(config, cwd);
-    if (!localOnly)
+    if (push)
       await pushWithConfig(config, { cwd, prune: false, namespace: undefined, dryRun: false });
     const messages = sourceMessages(config, sources);
     if (config.types) {
@@ -82,7 +81,7 @@ export async function watch(options: WatchOptions): Promise<void> {
           seconds * 1000,
         );
 
-  const mode = localOnly ? "regenerating types" : "pushing to Keytra";
+  const mode = push ? "pushing to Keytra" : "regenerating types";
   console.log(
     `Watching ${[...directories].map((d) => relative(cwd, d) || ".").join(", ")} (${mode}` +
       `${seconds ? `, pulling every ${seconds}s` : ""}). Press Ctrl+C to stop.`,

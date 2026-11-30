@@ -18,6 +18,8 @@ let url: string;
 let dir: string;
 let requests: { method: string; path: string; body: string }[] = [];
 let incomplete = true;
+/** Simulates a server before 1.1, which treats `namespace=*` as an unknown namespace. */
+let legacyServer = false;
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -36,15 +38,27 @@ beforeAll(async () => {
         return send(401, { error: `bad key ${req.headers.authorization}` });
       }
       const route = pathname.replace("/api/v1/projects/demo/", "");
-      if (route === "push") return send(200, { added: 2, updated: 1, unchanged: 0, pruned: 0 });
+      if (route === "push") {
+        const stats = { added: 2, updated: 1, unchanged: 0, pruned: 0 };
+        const translated = { translated: 3, failed: 0, limited: false };
+        return send(200, searchParams.has("translate") ? { ...stats, translated } : stats);
+      }
       if (route === "status") {
         const open = incomplete ? 1 : 0;
         const locale = { code: "de", translated: 2 - open, outdated: 0, missing: open };
         return send(200, { locales: [{ ...locale, percentage: incomplete ? 50 : 100 }] });
       }
       const ns = searchParams.get("namespace");
-      if (searchParams.get("format") === "flat") return send(200, { "z.b": "B", a: "A" });
-      return send(200, { greeting: `${route} ${ns}` });
+      const flat = searchParams.get("format") === "flat";
+      const messages = (n: string | null) =>
+        flat ? { "z.b": "B", a: "A" } : { greeting: `${route} ${n}` };
+      if (ns === "*") {
+        return send(
+          200,
+          legacyServer ? {} : { auth: messages("auth"), common: messages("common") },
+        );
+      }
+      return send(200, messages(ns));
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -59,6 +73,7 @@ afterAll(() => {
 beforeEach(async () => {
   requests = [];
   incomplete = true;
+  legacyServer = false;
   dir = await mkdtemp(join(tmpdir(), "keytra-"));
   // Stand-in for the installed package, so the config import resolves without a build.
   const pkg = join(dir, "node_modules/@keytra/react");
@@ -297,9 +312,32 @@ t("nope");
   it("pull honours --locales and --no-types", async () => {
     await config('types: "keytra.d.ts",');
     expect((await keytra(["pull", "--locales", "fr,es", "--no-types"])).code).toBe(0);
-    expect(requests).toHaveLength(4);
-    await expect(read("locales/fr/auth.json")).resolves.toContain("pull/fr");
+    // One request per locale for all namespaces.
+    expect(requests.map((r) => r.path)).toEqual([
+      "/api/v1/projects/demo/pull/fr?format=nested&fallback=source&namespace=*",
+      "/api/v1/projects/demo/pull/es?format=nested&fallback=source&namespace=*",
+    ]);
+    await expect(read("locales/fr/auth.json")).resolves.toContain("pull/fr auth");
     await expect(read("keytra.d.ts")).rejects.toThrow();
+  });
+
+  it("pull falls back to one request per namespace on older servers", async () => {
+    legacyServer = true;
+    await config();
+    expect((await keytra(["pull", "--locales", "fr", "--no-types"])).code).toBe(0);
+    expect(requests).toHaveLength(3);
+    await expect(read("locales/fr/common.json")).resolves.toContain("pull/fr common");
+  });
+
+  it("push --translate asks the server to fill missing translations after the sync", async () => {
+    await config();
+    await put("locales/en/auth.json", '{"a":"A"}');
+    const result = await keytra(["push", "--translate"]);
+    expect(result.err).toBe("");
+    expect(result.out).toContain("auth: machine-translated 3, failed 0");
+    expect(requests.map((r) => r.path).at(-1)).toBe(
+      "/api/v1/projects/demo/push?namespace=auth&prune=false&translate=missing",
+    );
   });
 
   it("pull refuses unsafe locales and outputs that would hit the source", async () => {
@@ -361,38 +399,38 @@ t("nope");
     expect(report.unused).toEqual([{ key: "auth.old", file: "locales/en/auth.json" }]);
   });
 
-  it("extract is a dry run unless --write, then adds sorted keys", async () => {
+  it("check --fix adds missing keys sorted; plain check changes nothing", async () => {
     await config();
     await put("locales/en/auth.json", '{"z":"Z","login":"Log in"}');
     await put("locales/en/common.json", "{}");
     await put("src/a.ts", 't("auth.form.title"); t("auth.login"); t("common.ok"); t("other.x");');
 
-    const dry = await keytra(["extract"]);
-    expect(dry.out).toContain("Dry run: 2 keys would be added. Run with --write.");
-    expect(dry.err).toContain('other.x: no source file for namespace "other"');
+    const plain = await keytra(["check", "--no-fail-on-missing"]);
+    expect(plain.out).toContain("3 missing");
     expect(await read("locales/en/auth.json")).toBe('{"z":"Z","login":"Log in"}');
 
-    expect((await keytra(["extract", "--write"])).code).toBe(0);
+    const fixed = await keytra(["check", "--fix"]);
+    expect(fixed.err).toContain('other.x: no source file for namespace "other"');
+    // Only the key without a source file is left, so the check still fails.
+    expect(fixed.err).toContain("Key check failed: 1 missing.");
     expect(await read("locales/en/auth.json")).toBe(
       '{\n  "form": {\n    "title": ""\n  },\n  "login": "Log in",\n  "z": "Z"\n}\n',
     );
     await put("src/b.ts", 't("common.zz");');
-    await keytra(["extract", "--write", "--default-value"]);
+    await keytra(["check", "--fix", "--default-value", "--no-fail-on-missing"]);
     expect(JSON.parse(await read("locales/en/common.json"))).toEqual({ ok: "", zz: "common.zz" });
-    // Only the key without a source file is left.
-    expect((await keytra(["check"])).out).toContain("1 missing");
   });
 
-  it("watch pushes changed sources, regenerates types, polls and stops on SIGINT", async () => {
+  it("watch --push pushes changed sources, regenerates types, polls and stops on SIGINT", async () => {
     await config('types: "keytra.d.ts",');
     await put("locales/en/auth.json", '{"login":"Log in"}');
     await put("locales/en/common.json", '{"ok":"OK"}');
-    expect((await keytra(["watch", "--local-only", "--poll", "5"])).err).toContain("--poll needs");
+    expect((await keytra(["watch", "--local-only"])).err).toContain("local-only");
     expect((await keytra(["watch", "--poll", "0"])).err).toContain("at least 1");
 
     const child = spawn(
       process.execPath,
-      ["--no-deprecation", "--import", register, cli, "watch", "--poll", "1"],
+      ["--no-deprecation", "--import", register, cli, "watch", "--push", "--poll", "1"],
       { cwd: dir, env: { PATH: process.env.PATH } },
     );
     let out = "";

@@ -1,6 +1,8 @@
 import type { ResolvedConfig } from "./load-config";
 
 const TIMEOUT_MS = 30_000;
+// Machine translation during push can take minutes (up to 500 keys per request on the server).
+const TRANSLATE_TIMEOUT_MS = 10 * 60_000;
 const EXCERPT_LENGTH = 500;
 
 export const redact = (text: string, apiKey?: string): string =>
@@ -25,6 +27,8 @@ export interface PushStats {
   updated: number;
   unchanged: number;
   pruned: number;
+  /** Only with `translate`: machine translations of missing keys. */
+  translated?: { translated: number; failed: number; limited: boolean; error?: string };
 }
 
 export interface LocaleStatus {
@@ -125,10 +129,20 @@ export function createClient(
 
   return {
     /** With `locale`, a target language file: the server only fills missing translations. */
-    push: (namespace: string, prune: boolean, body: string, locale?: string) =>
+    push: (
+      namespace: string,
+      prune: boolean,
+      body: string,
+      { locale, translate = false }: { locale?: string; translate?: boolean } = {},
+    ) =>
       request(
-        context,
-        `push?${new URLSearchParams({ namespace, prune: String(prune), ...(locale && { locale }) })}`,
+        translate ? { ...context, timeoutMs: Math.max(timeoutMs, TRANSLATE_TIMEOUT_MS) } : context,
+        `push?${new URLSearchParams({
+          namespace,
+          prune: String(prune),
+          ...(locale && { locale }),
+          ...(translate && { translate: "missing" }),
+        })}`,
         isPushStats,
         body,
       ),
@@ -136,6 +150,16 @@ export function createClient(
       request(
         context,
         `pull/${encodeURIComponent(locale)}?${new URLSearchParams(query)}`,
+        isObject,
+      ),
+    /**
+     * Every namespace in one request (`namespace=*`), as `{ [namespace]: messages }`.
+     * Servers before 1.1 don't know "*" and answer `{}`; callers then fall back to `pull`.
+     */
+    pullAll: (locale: string, query: { format?: string; fallback?: string }) =>
+      request(
+        context,
+        `pull/${encodeURIComponent(locale)}?${new URLSearchParams({ ...query, namespace: "*" })}`,
         isObject,
       ),
     status: () => request(context, "status", isStatus),

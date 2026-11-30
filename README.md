@@ -141,7 +141,7 @@ export default defineConfig({
 | `project`      | _required_          | Project slug.                                                   |
 | `paths.source` | _required_          | Source files, with `{locale}` and optional `{namespace}`.       |
 | `paths.output` | `paths.source`      | Where `pull` writes other locales.                              |
-| `paths.src`    | `"src"`             | Code that `check` and `extract` scan.                           |
+| `paths.src`    | `"src"`             | Code that `check` scans.                                        |
 | `apiKey`       | `KEYTRA_API_KEY`    | Project API key (`ktr_…`). Prefer the env var.                  |
 | `sourceLocale` | `"en"`              | Locale that `push` uploads.                                     |
 | `locales`      | all target locales  | Locales that `pull` downloads.                                  |
@@ -294,25 +294,26 @@ t("cart.items", { count: 2 }); // plural keys need count: number
 
 ## CLI
 
-| Command          | Does                                               | Options                                              |
-| ---------------- | -------------------------------------------------- | ---------------------------------------------------- |
-| `keytra init`    | Create `keytra.config.ts`                          | `--force`                                            |
-| `keytra push`    | Upload source keys and missing translations        | `--prune`, `--namespace <ns>`, `--dry-run`           |
-| `keytra pull`    | Download translations, generate `locales/index.ts` | `--locales <de,fr>`, `--no-types`                    |
-| `keytra status`  | Progress per locale                                | `--fail-on-incomplete`                               |
-| `keytra check`   | Compare keys in code with source files             | `--no-fail-on-missing`, `--fail-on-unused`, `--json` |
-| `keytra extract` | Add keys used in code to source files              | `--write`, `--default-value`                         |
-| `keytra watch`   | Push and regenerate on change, optionally pull     | `--local-only`, `--poll <seconds>`                   |
+| Command         | Does                                               | Options                                                                          |
+| --------------- | -------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `keytra init`   | Create `keytra.config.ts`                          | `--force`                                                                        |
+| `keytra push`   | Upload source keys and missing translations        | `--prune`, `--namespace <ns>`, `--dry-run`, `--translate`                        |
+| `keytra pull`   | Download translations, generate `locales/index.ts` | `--locales <de,fr>`, `--no-types`                                                |
+| `keytra status` | Progress per locale                                | `--fail-on-incomplete`                                                           |
+| `keytra check`  | Compare keys in code with source files             | `--fix`, `--default-value`, `--no-fail-on-missing`, `--fail-on-unused`, `--json` |
+| `keytra watch`  | Regenerate types on change, optionally push/pull   | `--push`, `--poll <seconds>`                                                     |
 
 Global: `--config <path>`, `-h, --help`, `-v, --version`.
 
 - **`push`** also uploads the target files in `paths.output` (only `locales`, if set). They only fill translations missing on the server: existing ones are kept, and values equal to the source text (the `pull` fallback) are skipped.
 - **`push --prune`** deletes server keys missing locally, including their translations.
+- **`push --translate`** lets the server fill translations still missing in every target locale with its default AI/DeepL provider (Keytra 1.1+, max. 500 per namespace and run). Local target files are pushed first and win.
+- **`pull`** fetches all namespaces of a locale in one request (Keytra 1.1+; older servers get one request per namespace).
 - **`pull --no-types`** leaves `locales/index.ts` and `types` untouched.
 - **`status --fail-on-incomplete`** exits with 1 if a locale is missing or outdated: handy in CI.
 - **`check`** scans `paths.src` for `t("key")`, `t.rich("key")` and `<Trans i18nKey>`, and fails on missing keys. `--json` gives a CI report.
-- **`extract`** is a dry run; `--write` adds missing keys (sorted) to the source files.
-- **`watch`** pushes on every save (never prunes). `--local-only` only regenerates, `--poll 15` also pulls every 15 s.
+- **`check --fix`** adds missing keys (sorted) to the source files, with `""` or, with `--default-value`, the key as value. It replaces the former `extract --write`.
+- **`watch`** regenerates types on every save. `--push` also pushes every save (never prunes), `--poll 15` also pulls every 15 s. Earlier versions pushed by default and had `--local-only` to turn that off.
 
 ```text
 $ keytra check

@@ -82,25 +82,6 @@ function print(report: Report, config: ResolvedConfig): void {
   );
 }
 
-interface CheckOptions extends GlobalOptions {
-  failOnMissing: boolean;
-  failOnUnused: boolean;
-  json: boolean;
-}
-
-export async function check(options: CheckOptions): Promise<void> {
-  const config = await loadConfig(options);
-  const { report } = await analyze(config, options.cwd);
-  if (options.json) console.log(JSON.stringify(report, null, 2));
-  else print(report, config);
-
-  const failures = [
-    options.failOnMissing && report.missing.length && `${report.missing.length} missing`,
-    options.failOnUnused && report.unused.length && `${report.unused.length} unused`,
-  ].filter(Boolean);
-  if (failures.length) throw new Error(`Key check failed: ${failures.join(", ")}.`);
-}
-
 type Tree = Record<string, unknown>;
 
 function sortDeep(node: Tree): Tree {
@@ -138,41 +119,63 @@ function insert(data: Tree, key: string, value: string): boolean {
   return true;
 }
 
-interface ExtractOptions extends GlobalOptions {
-  write: boolean;
+interface CheckOptions extends GlobalOptions {
+  failOnMissing: boolean;
+  failOnUnused: boolean;
+  json: boolean;
+  /** Adds keys used in code but missing in the source files. */
+  fix: boolean;
+  /** With `fix`: the key itself as value instead of "". */
   defaultValue: boolean;
 }
 
-export async function extract(options: ExtractOptions): Promise<void> {
-  const config = await loadConfig(options);
-  const { report, sources, prefixed } = await analyze(config, options.cwd);
+/** Adds missing keys to the source files; returns the keys that could not be added. */
+async function addMissing(
+  config: ResolvedConfig,
+  cwd: string,
+  { report, sources, prefixed }: Awaited<ReturnType<typeof analyze>>,
+  defaultValue: boolean,
+): Promise<string[]> {
   const changed = new Set<Source>();
-  let added = 0;
+  const skipped: string[] = [];
   for (const { key } of report.missing) {
     const [head = "", ...rest] = key.split(".");
     const source = prefixed ? sources.find((s) => s.namespace === head) : sources[0];
     const path = prefixed ? rest.join(".") : key;
     if (!source || !path) {
       console.warn(`skipped   ${key}: no source file for namespace "${head}".`);
+      skipped.push(key);
       continue;
     }
-    if (!insert(source.data, path, options.defaultValue ? key : "")) {
+    if (!insert(source.data, path, defaultValue ? key : "")) {
       console.warn(`skipped   ${key}: conflicts with an existing key in ${source.file}.`);
+      skipped.push(key);
       continue;
     }
-    console.log(`${options.write ? "added" : "missing"}   ${key} -> ${source.file}`);
+    console.log(`added     ${key} -> ${source.file}`);
     changed.add(source);
-    added++;
-  }
-  if (!options.write) {
-    console.log(
-      added ? `Dry run: ${added} keys would be added. Run with --write.` : "No missing keys.",
-    );
-    return;
   }
   for (const source of changed) {
     const content = `${JSON.stringify(sortDeep(source.data), null, config.indent)}\n`;
-    await writeIfChanged(options.cwd, source.path, content);
+    await writeIfChanged(cwd, source.path, content);
   }
-  if (!added) console.log("No missing keys.");
+  return skipped;
+}
+
+export async function check(options: CheckOptions): Promise<void> {
+  const config = await loadConfig(options);
+  const analysis = await analyze(config, options.cwd);
+  const { report } = analysis;
+  if (options.json) console.log(JSON.stringify(report, null, 2));
+  else print(report, config);
+
+  // After --fix only keys that could not be added still count as missing.
+  const missing = options.fix
+    ? (await addMissing(config, options.cwd, analysis, options.defaultValue)).length
+    : report.missing.length;
+  const failures = [
+    options.failOnMissing && missing && `${missing} missing`,
+    options.failOnUnused && report.unused.length && `${report.unused.length} unused`,
+  ].filter(Boolean);
+  if (failures.length) throw new Error(`Key check failed: ${failures.join(", ")}.`);
 }
